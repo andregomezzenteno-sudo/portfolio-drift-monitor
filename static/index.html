@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Portfolio Drift Monitor</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>Portfolio Drift Monitor</h1>
+    <p>Panel de supervision para un asesor de banca privada: patrimonio agregado, desviacion frente al objetivo de cada cliente y alertas de concentracion. Datos de clientes sinteticos; el objetivo por perfil de riesgo usa la misma curva que <a href="https://github.com/andregomezzenteno-sudo/pathfolio" style="color:inherit">PathFolio</a>.</p>
+  </header>
+
+  <div id="aum-cards" class="stat-row"></div>
+
+  <section>
+    <h2>Desviacion persistente</h2>
+    <p class="desc">Clientes cuya cartera lleva varios periodos seguidos fuera de la banda objetivo, hasta el snapshot mas reciente. Calculado con una consulta de tipo "gaps and islands" sobre el historico de snapshots.</p>
+    <div id="persistent-drift"></div>
+  </section>
+
+  <section>
+    <h2>Alertas de concentracion</h2>
+    <p class="desc">Posiciones individuales que superan el 25% del valor de la cuenta, en el ultimo snapshot de cada cliente.</p>
+    <div id="concentration"></div>
+  </section>
+
+  <section>
+    <h2>Desviacion actual por cliente</h2>
+    <p class="desc">Asignacion objetivo vs. real, por clase de activo, en el snapshot mas reciente de cada cliente.</p>
+    <div id="drift"></div>
+  </section>
+
+  <footer>Datos sinteticos con fines de demostracion. No constituye asesoramiento de inversion.</footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

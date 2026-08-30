@@ -1,0 +1,19 @@
+{
+  "_comment": "Curva de asignacion objetivo por puntuacion de riesgo (0-100). Copiada punto por punto de riskCurve en allocations.json del proyecto hermano PathFolio (https://github.com/andregomezzenteno-sudo/pathfolio) para que el objetivo contra el que este proyecto mide el drift sea el MISMO objetivo que PathFolio calcularia para ese cliente, no una reconstruccion aproximada. Si PathFolio cambia su curva, esta copia debe actualizarse a mano: no hay import en caliente entre los dos repos porque son proyectos independientes con ciclos de vida propios.",
+  "riskCurve": [
+    { "score": 0,   "equities": 0.08, "bonds": 0.80, "cash": 0.12 },
+    { "score": 25,  "equities": 0.28, "bonds": 0.62, "cash": 0.10 },
+    { "score": 50,  "equities": 0.52, "bonds": 0.39, "cash": 0.09 },
+    { "score": 75,  "equities": 0.72, "bonds": 0.22, "cash": 0.06 },
+    { "score": 100, "equities": 0.92, "bonds": 0.05, "cash": 0.03 }
+  ],
+  "tierMaxScore": {
+    "conservador": 33,
+    "moderado": 66,
+    "arriesgado": 100
+  },
+  "_driftThresholdComment": "Umbral ilustrativo, documentado como tal (igual que assumedAnnualInflation en PathFolio): una cartera se marca 'desviada' cuando alguna clase de activo se aleja del objetivo mas de este numero de puntos porcentuales. No es un estandar regulatorio, es un umbral razonable elegido para la demo.",
+  "driftThresholdPct": 10,
+  "_concentrationThresholdComment": "Umbral ilustrativo de concentracion: una posicion individual que supere este porcentaje del valor total de la cuenta se marca como riesgo de concentracion.",
+  "concentrationThresholdPct": 25
+}
