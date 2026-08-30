@@ -1,0 +1,23 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      # El motor (app/engine.py) no toca la base de datos ni la red, así que
+      # se prueba directamente, igual que engine.js en PathFolio.
+      - name: Pruebas del motor determinista
+        run: python -m pytest tests/ -v
+
+      - name: Validar risk_curve.json
+        run: python -c "import json; json.load(open('risk_curve.json', encoding='utf-8')); print('risk_curve.json OK')"
