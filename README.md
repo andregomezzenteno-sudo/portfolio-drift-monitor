@@ -1,5 +1,9 @@
 # Portfolio Drift Monitor
 
+**[Ver demo en vivo →](https://portfolio-drift-monitor.onrender.com/)**
+(hosting gratuito: la primera carga tras un rato sin visitas puede tardar
+30-60s en despertar el servidor)
+
 **Panel de supervision para un asesor de banca privada**: no construye una
 cartera para un cliente (eso ya lo hace el proyecto hermano
 [PathFolio](https://github.com/andregomezzenteno-sudo/pathfolio)) sino que
@@ -145,13 +149,14 @@ python -m uvicorn app.main:app --reload
 Con una clave real de Twelve Data en `.env` (ver `.env.example`), `seed.py`
 descarga historico real en vez de generarlo.
 
-## Estado y proximos pasos
+## Estado
 
-- **Hecho**: base de datos real en Neon (Postgres serverless, capa gratuita),
-  CI en GitHub Actions ejecutando `pytest` en cada push.
-- **Pendiente**: desplegar `app/main.py` en un hosting con backend real
-  (Render, por ejemplo) para tener una URL publica en vivo, igual que sus
-  hermanos estaticos.
+Desplegado y funcionando de punta a punta: base de datos real en Neon
+(Postgres serverless, capa gratuita), backend en Render (capa gratuita) y CI
+en GitHub Actions ejecutando `pytest` en cada push. Mismo nivel de "pieza de
+portafolio en vivo" que sus hermanos `pathfolio` y `trading-backtester`, con
+la salvedad de que el hosting gratuito de Render suspende el servicio tras
+inactividad -- la primera visita tras un rato puede tardar en despertar.
 
 ### Por que Neon y no Supabase
 
