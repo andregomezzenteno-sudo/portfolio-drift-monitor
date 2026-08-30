@@ -166,93 +166,118 @@ def main() -> None:
     config = load_config()
     rng = random.Random(RNG_SEED)
 
+    # Todas las filas se acumulan en listas y se insertan por lotes
+    # (executemany) al final de cada tabla, en vez de una sentencia por fila:
+    # contra una base local en SQLite la diferencia no se nota, pero contra
+    # Neon por red cada round-trip cuesta decenas de milisegundos y miles de
+    # sentencias sueltas tardarian minutos en vez de segundos.
+    instrument_rows = [
+        {"t": ticker, "n": name, "c": "equities" if ticker in EQUITY_TICKERS else "bonds", "e": 0.001}
+        for ticker, name in {**EQUITY_TICKERS, **BOND_TICKERS}.items()
+    ]
+    instrument_rows.append({"t": CASH_TICKER, "n": "Efectivo", "c": "cash", "e": None})
+
+    price_rows = [
+        {"t": ticker, "d": d, "p": price}
+        for ticker, series in price_series.items()
+        for d, price in series.items()
+    ]
+
+    client_rows = []
+    snapshot_rows = []
+    position_rows = []
+    drift_flag_rows = []
+
+    print(f"Generando {N_CLIENTS} clientes sinteticos...")
+    for client_id in range(1, N_CLIENTS + 1):
+        name = f"{rng.choice(CLIENT_FIRST_NAMES)} {rng.choice(CLIENT_LAST_NAMES)}"
+        risk_score = round(rng.uniform(0, 100), 1)
+        tier = risk_tier(risk_score, config)
+        client_rows.append({"id": client_id, "n": name, "s": risk_score, "t": tier, "d": snapshot_dates[0]})
+
+        target = target_allocation(risk_score, config)
+        total_aum = round(rng.uniform(20_000, 500_000), 2)
+        equity_sleeve = pick_equity_sleeve(rng)
+        bond_sleeve = pick_bond_sleeve(rng)
+
+        # unidades fijadas en el alta (snapshot_dates[0]); el valor de
+        # cada posicion en snapshots posteriores es unidades * precio.
+        units: dict[str, float] = {}
+        for ticker, sleeve_weight in equity_sleeve.items():
+            euros = total_aum * target["equities"] * sleeve_weight
+            units[ticker] = euros / price_series[ticker][snapshot_dates[0]]
+        for ticker, sleeve_weight in bond_sleeve.items():
+            euros = total_aum * target["bonds"] * sleeve_weight
+            units[ticker] = euros / price_series[ticker][snapshot_dates[0]]
+        cash_euros = total_aum * target["cash"]
+
+        for snap_index, d in enumerate(snapshot_dates):
+            snap_id = client_id * 1000 + snap_index
+            snapshot_rows.append({"id": snap_id, "c": client_id, "d": d})
+
+            actual_by_class: dict[str, float] = {"equities": 0.0, "bonds": 0.0, "cash": 0.0}
+            snapshot_total = cash_euros
+            position_values = {}
+            for ticker, u in units.items():
+                value = u * price_series[ticker][d]
+                position_values[ticker] = value
+                snapshot_total += value
+            position_values[CASH_TICKER] = cash_euros
+
+            for ticker, value in position_values.items():
+                position_rows.append({"s": snap_id, "t": ticker, "v": round(value, 2)})
+                asset_class = "cash" if ticker == CASH_TICKER else (
+                    "equities" if ticker in EQUITY_TICKERS else "bonds"
+                )
+                actual_by_class[asset_class] += value
+
+            actual_fractions = {k: v / snapshot_total for k, v in actual_by_class.items()}
+            drift = compute_drift(target, actual_fractions, config["driftThresholdPct"])
+            for row in drift:
+                drift_flag_rows.append(
+                    {
+                        "s": snap_id,
+                        "a": row["asset_class"],
+                        "t": row["target_pct"],
+                        "ac": row["actual_pct"],
+                        "d": 1 if row["is_drifted"] else 0,
+                    }
+                )
+
+    print(
+        f"Insertando por lotes: {len(instrument_rows)} instrumentos, {len(price_rows)} precios, "
+        f"{len(client_rows)} clientes, {len(snapshot_rows)} snapshots, {len(position_rows)} posiciones, "
+        f"{len(drift_flag_rows)} flags de drift..."
+    )
     with engine.begin() as conn:
-        for ticker, name in {**EQUITY_TICKERS, **BOND_TICKERS}.items():
-            asset_class = "equities" if ticker in EQUITY_TICKERS else "bonds"
-            conn.execute(
-                text("INSERT INTO instruments (ticker, name, asset_class, expense_ratio) VALUES (:t, :n, :c, :e)"),
-                {"t": ticker, "n": name, "c": asset_class, "e": 0.001},
-            )
         conn.execute(
             text("INSERT INTO instruments (ticker, name, asset_class, expense_ratio) VALUES (:t, :n, :c, :e)"),
-            {"t": CASH_TICKER, "n": "Efectivo", "c": "cash", "e": None},
+            instrument_rows,
         )
-        for ticker, series in price_series.items():
-            for d, price in series.items():
-                conn.execute(
-                    text("INSERT INTO price_history (ticker, price_date, close_price) VALUES (:t, :d, :p)"),
-                    {"t": ticker, "d": d, "p": price},
-                )
-
-        print(f"Generando {N_CLIENTS} clientes sinteticos...")
-        for client_id in range(1, N_CLIENTS + 1):
-            name = f"{rng.choice(CLIENT_FIRST_NAMES)} {rng.choice(CLIENT_LAST_NAMES)}"
-            risk_score = round(rng.uniform(0, 100), 1)
-            tier = risk_tier(risk_score, config)
-            onboard_date = snapshot_dates[0]
-            conn.execute(
-                text("INSERT INTO clients (id, name, risk_score, risk_tier, onboarded_at) VALUES (:id, :n, :s, :t, :d)"),
-                {"id": client_id, "n": name, "s": risk_score, "t": tier, "d": onboard_date},
-            )
-
-            target = target_allocation(risk_score, config)
-            total_aum = round(rng.uniform(20_000, 500_000), 2)
-            equity_sleeve = pick_equity_sleeve(rng)
-            bond_sleeve = pick_bond_sleeve(rng)
-
-            # unidades fijadas en el alta (snapshot_dates[0]); el valor de
-            # cada posicion en snapshots posteriores es unidades * precio.
-            units: dict[str, float] = {}
-            for ticker, sleeve_weight in equity_sleeve.items():
-                euros = total_aum * target["equities"] * sleeve_weight
-                units[ticker] = euros / price_series[ticker][snapshot_dates[0]]
-            for ticker, sleeve_weight in bond_sleeve.items():
-                euros = total_aum * target["bonds"] * sleeve_weight
-                units[ticker] = euros / price_series[ticker][snapshot_dates[0]]
-            cash_euros = total_aum * target["cash"]
-
-            for d in snapshot_dates:
-                snap_id = client_id * 1000 + snapshot_dates.index(d)
-                conn.execute(
-                    text("INSERT INTO portfolio_snapshots (id, client_id, snapshot_date) VALUES (:id, :c, :d)"),
-                    {"id": snap_id, "c": client_id, "d": d},
-                )
-                actual_by_class: dict[str, float] = {"equities": 0.0, "bonds": 0.0, "cash": 0.0}
-                snapshot_total = cash_euros
-                position_values = {}
-                for ticker, u in units.items():
-                    value = u * price_series[ticker][d]
-                    position_values[ticker] = value
-                    snapshot_total += value
-                position_values[CASH_TICKER] = cash_euros
-
-                for ticker, value in position_values.items():
-                    conn.execute(
-                        text("INSERT INTO snapshot_positions (snapshot_id, ticker, market_value) VALUES (:s, :t, :v)"),
-                        {"s": snap_id, "t": ticker, "v": round(value, 2)},
-                    )
-                    asset_class = "cash" if ticker == CASH_TICKER else (
-                        "equities" if ticker in EQUITY_TICKERS else "bonds"
-                    )
-                    actual_by_class[asset_class] += value
-
-                actual_fractions = {k: v / snapshot_total for k, v in actual_by_class.items()}
-                drift = compute_drift(target, actual_fractions, config["driftThresholdPct"])
-                for row in drift:
-                    conn.execute(
-                        text(
-                            "INSERT INTO snapshot_drift_flags "
-                            "(snapshot_id, asset_class, target_pct, actual_pct, is_drifted) "
-                            "VALUES (:s, :a, :t, :ac, :d)"
-                        ),
-                        {
-                            "s": snap_id,
-                            "a": row["asset_class"],
-                            "t": row["target_pct"],
-                            "ac": row["actual_pct"],
-                            "d": 1 if row["is_drifted"] else 0,
-                        },
-                    )
+        conn.execute(
+            text("INSERT INTO price_history (ticker, price_date, close_price) VALUES (:t, :d, :p)"),
+            price_rows,
+        )
+        conn.execute(
+            text("INSERT INTO clients (id, name, risk_score, risk_tier, onboarded_at) VALUES (:id, :n, :s, :t, :d)"),
+            client_rows,
+        )
+        conn.execute(
+            text("INSERT INTO portfolio_snapshots (id, client_id, snapshot_date) VALUES (:id, :c, :d)"),
+            snapshot_rows,
+        )
+        conn.execute(
+            text("INSERT INTO snapshot_positions (snapshot_id, ticker, market_value) VALUES (:s, :t, :v)"),
+            position_rows,
+        )
+        conn.execute(
+            text(
+                "INSERT INTO snapshot_drift_flags "
+                "(snapshot_id, asset_class, target_pct, actual_pct, is_drifted) "
+                "VALUES (:s, :a, :t, :ac, :d)"
+            ),
+            drift_flag_rows,
+        )
 
     print("Listo.")
 

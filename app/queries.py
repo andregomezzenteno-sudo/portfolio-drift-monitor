@@ -99,8 +99,8 @@ def aum_by_risk_tier(conn: Connection) -> list[dict]:
             SELECT
                 c.risk_tier,
                 COUNT(*) AS n_clients,
-                ROUND(SUM(lt.total_value), 2) AS total_aum,
-                ROUND(AVG(lt.total_value), 2) AS avg_aum
+                ROUND(CAST(SUM(lt.total_value) AS NUMERIC), 2) AS total_aum,
+                ROUND(CAST(AVG(lt.total_value) AS NUMERIC), 2) AS avg_aum
             FROM latest_totals lt
             JOIN clients c ON c.id = lt.client_id
             GROUP BY c.risk_tier

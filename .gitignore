@@ -4,3 +4,8 @@ __pycache__/
 drift_monitor.db
 .env
 uvicorn.log
+.neon
+.env.local
+.agents/
+.claude/
+skills-lock.json

@@ -147,7 +147,31 @@ descarga historico real en vez de generarlo.
 
 ## Estado y proximos pasos
 
-Funciona en local contra SQLite con datos sinteticos. Pendiente para
-convertirlo en pieza de portafolio desplegada, igual que sus dos hermanos:
-Postgres gratuito (Supabase o Neon) para tener una URL publica, y CI con
-GitHub Actions ejecutando `pytest` en cada push.
+- **Hecho**: base de datos real en Neon (Postgres serverless, capa gratuita),
+  CI en GitHub Actions ejecutando `pytest` en cada push.
+- **Pendiente**: desplegar `app/main.py` en un hosting con backend real
+  (Render, por ejemplo) para tener una URL publica en vivo, igual que sus
+  hermanos estaticos.
+
+### Por que Neon y no Supabase
+
+Se evaluaron los dos. Supabase gratis pausa el proyecto tras una semana sin
+actividad y no garantiza que se reanude solo -- mal encaje para una demo de
+portafolio que alguien puede abrir una vez cada varias semanas. Neon esta
+pensado justo para ese patron: la computa se suspende sola en inactividad y
+se reanuda en el primer query siguiente, sin intervencion manual (ver
+*Scale to Zero* en la skill `neon-postgres`). Ademas Supabase trae auth,
+storage y funciones que este proyecto no usa para nada -- Neon da solo
+Postgres, que es exactamente lo que hacia falta.
+
+### Nota tecnica: pooled vs. direct, y el driver
+
+Neon entrega dos cadenas de conexion para la misma base: una agrupada
+(sufijo `-pooler`, por PgBouncer) para el trafico normal de la app, y una
+directa para DDL. `app/db.py` usa la agrupada (`DATABASE_URL`) para las
+consultas del panel y la directa (`DATABASE_URL_UNPOOLED`) solo para crear
+o resetear el esquema -- una sentencia `CREATE TABLE` sobre una conexion en
+modo transaccion de PgBouncer puede fallar o comportarse de forma rara.
+SQLAlchemy usa `psycopg2` por defecto para URLs `postgresql://`; este
+proyecto fuerza `psycopg` (v3) en su lugar porque tiene wheels binarios
+para versiones de Python mas recientes.
